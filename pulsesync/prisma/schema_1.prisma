@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Department {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  parentId String?
+  parent   Department?  @relation("DeptHierarchy", fields: [parentId], references: [id])
+  children Department[] @relation("DeptHierarchy")
+  users    User[]
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  passwordHash String
+  role         Role         @default(EMPLOYEE)
+  title        String?
+  avatar       String?
+  hue          String?      @default("#6366f1")
+  departmentId String?
+  managerId    String?
+  manager      User?        @relation("Reports", fields: [managerId], references: [id])
+  reports      User[]       @relation("Reports")
+  department   Department?  @relation(fields: [departmentId], references: [id])
+  goals        Goal[]
+  approvals    GoalApproval[]
+  auditLogs    AuditLog[]
+  escalations  Escalation[]
+  notifications Notification[]
+  aiInsights   AIInsight[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model GoalCycle {
+  id          String   @id @default(cuid())
+  name        String
+  year        Int
+  phase       Phase
+  windowOpen  DateTime
+  windowClose DateTime
+  isActive    Boolean  @default(false)
+  goals       Goal[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Goal {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  thrustArea   String
+  uom          UOM
+  target       Float
+  weightage    Float
+  status       GoalStatus   @default(DRAFT)
+  isShared     Boolean      @default(false)
+  parentGoalId String?
+  parentGoal   Goal?        @relation("SharedGoals", fields: [parentGoalId], references: [id])
+  sharedGoals  Goal[]       @relation("SharedGoals")
+  employeeId   String
+  employee     User         @relation(fields: [employeeId], references: [id])
+  cycleId      String
+  cycle        GoalCycle    @relation(fields: [cycleId], references: [id])
+  checkIns     CheckIn[]
+  approvals    GoalApproval[]
+  sharedWith   SharedGoal[]
+  aiInsights   AIInsight[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model GoalApproval {
+  id              String         @id @default(cuid())
+  goalId          String
+  goal            Goal           @relation(fields: [goalId], references: [id])
+  managerId       String
+  manager         User           @relation(fields: [managerId], references: [id])
+  action          ApprovalAction
+  comment         String?
+  editedTarget    Float?
+  editedWeightage Float?
+  timestamp       DateTime       @default(now())
+}
+
+model CheckIn {
+  id                String      @id @default(cuid())
+  goalId            String
+  goal              Goal        @relation(fields: [goalId], references: [id])
+  cyclePhase        String
+  plannedTarget     Float
+  actualAchievement Float?
+  status            CheckStatus @default(NOT_STARTED)
+  progressScore     Float?
+  employeeComment   String?
+  managerComment    String?
+  moodRating        Int?
+  checkedInAt       DateTime?
+  managerCheckedAt  DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+}
+
+model SharedGoal {
+  id                String  @id @default(cuid())
+  parentGoalId      String
+  parentGoal        Goal    @relation(fields: [parentGoalId], references: [id])
+  recipientId       String
+  customWeightage   Float?
+  syncedAchievement Float?
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  action     String
+  oldValue   Json?
+  newValue   Json?
+  reason     String?
+  goalId     String?
+  goal       Goal?    @relation(fields: [goalId], references: [id])
+  timestamp  DateTime @default(now())
+}
+
+model Escalation {
+  id                String          @id @default(cuid())
+  type              EscalationType
+  userId            String
+  user              User            @relation(fields: [userId], references: [id])
+  triggeredAt       DateTime        @default(now())
+  resolvedAt        DateTime?
+  currentLevel      EscalationLevel @default(EMPLOYEE)
+  notificationsSent Json?
+  status            String          @default("OPEN")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  deepLink  String?
+  createdAt DateTime @default(now())
+}
+
+model AIInsight {
+  id          String      @id @default(cuid())
+  goalId      String
+  goal        Goal        @relation(fields: [goalId], references: [id])
+  userId      String
+  user        User        @relation(fields: [userId], references: [id])
+  insightType InsightType
+  score       Float?
+  feedback    Json?
+  generatedAt DateTime    @default(now())
+}
+
+enum Role            { EMPLOYEE MANAGER ADMIN }
+enum Phase           { GOAL_SETTING Q1 Q2 Q3 Q4 }
+enum UOM             { NUMERIC_MIN NUMERIC_MAX TIMELINE ZERO }
+enum GoalStatus      { DRAFT SUBMITTED APPROVED REJECTED LOCKED }
+enum ApprovalAction  { APPROVED REJECTED RETURNED }
+enum CheckStatus     { NOT_STARTED ON_TRACK COMPLETED }
+enum EscalationType  { GOAL_SUBMISSION APPROVAL CHECKIN }
+enum EscalationLevel { EMPLOYEE MANAGER SKIP_LEVEL HR }
+enum InsightType     { SMART_SCORE HEALTH_SCORE SUMMARY }
